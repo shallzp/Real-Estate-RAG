@@ -1,0 +1,101 @@
+{
+  "dataset_id": "phase10-rental-evaluation",
+  "records": [
+    {
+      "type": "Apartment",
+      "bedrooms": 2,
+      "bathrooms": 2,
+      "price": 2500,
+      "listing_update_date": "",
+      "property_type_full_description": "Two bedroom apartment",
+      "flood_risk": "",
+      "is_new_home": false,
+      "laua": "E07000209",
+      "crime_score_weight": 1,
+      "address": "Guildford"
+    },
+    {
+      "type": "Terraced",
+      "bedrooms": 2,
+      "bathrooms": 1,
+      "price": 3000,
+      "listing_update_date": "",
+      "property_type_full_description": "Two bedroom terraced house",
+      "flood_risk": "Low",
+      "is_new_home": true,
+      "laua": "E09000006",
+      "crime_score_weight": 9,
+      "address": "Bromley"
+    },
+    {
+      "type": "Flat",
+      "bedrooms": 1,
+      "bathrooms": 1,
+      "price": 850,
+      "listing_update_date": "",
+      "property_type_full_description": "One bedroom flat",
+      "flood_risk": "",
+      "is_new_home": false,
+      "laua": "E07000078",
+      "crime_score_weight": 1,
+      "address": "Cheltenham"
+    }
+  ],
+  "queries": [
+    {
+      "question": "Find a two-bedroom apartment in Guildford.",
+      "filters": {
+        "type": "Apartment",
+        "address": "Guildford"
+      },
+      "expected_property_ids": [
+        "rec_d12daf6c3ca708d1bcfa8c510a82ff58920894fcbdae62d48922b8b16bfd1c12"
+      ],
+      "expected_facts": [
+        "Guildford",
+        "Bedrooms: 2",
+        "Rental Price: 2500"
+      ]
+    },
+    {
+      "question": "Find a new two-bedroom terraced rental in Bromley.",
+      "filters": {
+        "type": "Terraced",
+        "address": "Bromley",
+        "is_new_home": true
+      },
+      "expected_property_ids": [
+        "rec_b4987d21091e394a22f19d4d38283a1634d54b6560c9ee1a3ba8672045661aa3"
+      ],
+      "expected_facts": [
+        "Bromley",
+        "Bedrooms: 2",
+        "Rental Price: 3000"
+      ]
+    },
+    {
+      "question": "Find a one-bedroom flat in Cheltenham.",
+      "filters": {
+        "type": "Flat",
+        "address": "Cheltenham",
+        "max_bedrooms": 1
+      },
+      "expected_property_ids": [
+        "rec_21fe19b22ccb9d80d872bd635abfc3519f2b5da16b4a6dd04c3dcbf7d2964d7f"
+      ],
+      "expected_facts": [
+        "Cheltenham",
+        "Bedrooms: 1",
+        "Rental Price: 850"
+      ]
+    },
+    {
+      "question": "Are there properties in Oxford?",
+      "filters": {
+        "address": "Oxford"
+      },
+      "expected_property_ids": [],
+      "expected_facts": []
+    }
+  ]
+}
