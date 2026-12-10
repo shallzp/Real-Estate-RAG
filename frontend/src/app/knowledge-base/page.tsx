@@ -3,15 +3,9 @@ import FileUpload from '../../components/knowledge-base/FileUpload.jsx';
 
 export default function KnowledgeBasePage() {
   return (
-    <>
-      <div className="page-heading">
-        <h2>Knowledge Base</h2>
-        <p>Manage documents used by the assistant.</p>
-      </div>
-      <div className="chat-window">
-        <FileUpload />
-        <DatasetTable />
-      </div>
-    </>
+    <div className="knowledge-base-layout">
+      <FileUpload />
+      <DatasetTable />
+    </div>
   );
 }

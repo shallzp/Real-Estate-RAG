@@ -74,10 +74,26 @@ def _read_manifest(path: Path) -> DatasetManifest:
     return manifest
 
 
-def list_datasets(page: int = 1, page_size: int = 20) -> DatasetListResponse:
-    """Return saved dataset summaries in reverse creation order."""
+def _read_manifests() -> list[DatasetManifest]:
     manifest_directory = settings.data_directory / "processed"
     if not manifest_directory.exists():
+        return []
+    return [
+        _read_manifest(path)
+        for path in manifest_directory.glob("*.dataset.json")
+        if path.is_file()
+    ]
+
+
+def get_registered_dataset_ids() -> list[str]:
+    """Return IDs for datasets with persisted manifests."""
+    return [str(manifest.dataset_id) for manifest in _read_manifests()]
+
+
+def list_datasets(page: int = 1, page_size: int = 20) -> DatasetListResponse:
+    """Return saved dataset summaries in reverse creation order."""
+    manifests = _read_manifests()
+    if not manifests:
         return DatasetListResponse(
             datasets=[],
             total=0,
@@ -85,11 +101,6 @@ def list_datasets(page: int = 1, page_size: int = 20) -> DatasetListResponse:
             page_size=page_size,
         )
 
-    manifests = [
-        _read_manifest(path)
-        for path in manifest_directory.glob("*.dataset.json")
-        if path.is_file()
-    ]
     manifests.sort(key=lambda item: item.created_at, reverse=True)
     start = (page - 1) * page_size
     return DatasetListResponse(

@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,7 +11,12 @@ from app.api.v1.endpoints import properties as properties_endpoint
 from app.core.config import settings
 from app.llm.client import LLMRateLimitError
 from app.main import app
-from app.vectorstore.chroma_client import VectorStoreError
+from app.vectorstore.chroma_client import (
+    VectorDocument,
+    VectorStoreError,
+    add_documents,
+    get_document,
+)
 
 
 @pytest.fixture
@@ -199,6 +205,48 @@ def test_property_filter_options_and_multi_value_filters(
         property_record["address"]
         for property_record in properties.json()["properties"]
     } == {"Guildford", "Bromley"}
+
+
+def test_property_search_ignores_unregistered_vector_records(
+    api_client: TestClient,
+) -> None:
+    ingestion = upload_csv(
+        api_client,
+        b"type,price,address\nApartment,2500,Guildford\n",
+    )
+    dataset_id = ingestion["dataset_id"]
+    property_record = api_client.get("/api/v1/properties").json()["properties"][0]
+    stored_record = get_document(property_record["document_id"], dataset_id)
+    assert stored_record is not None
+
+    orphan_dataset_id = str(uuid4())
+    add_documents(
+        [
+            VectorDocument(
+                id=f"{orphan_dataset_id}:P301",
+                document="Property price: 8500000",
+                embedding=stored_record["embedding"],
+                metadata={
+                    "dataset_id": orphan_dataset_id,
+                    "property_id": "P301",
+                    "price": 8500000,
+                    "location": "Unknown",
+                },
+            )
+        ]
+    )
+
+    properties = api_client.get("/api/v1/properties")
+    options = api_client.get("/api/v1/properties/filter-options")
+
+    assert properties.status_code == 200
+    assert properties.json()["total"] == 1
+    assert properties.json()["properties"][0]["property_id"] == (
+        property_record["property_id"]
+    )
+    assert options.status_code == 200
+    assert options.json()["price"] == {"minimum": 2500.0, "maximum": 2500.0}
+    assert options.json()["types"] == ["Apartment"]
 
 
 def test_property_id_ambiguity_requires_dataset_id(api_client: TestClient) -> None:

@@ -177,15 +177,6 @@ export default function PropertiesPage() {
     : 1;
   return (
     <div className="properties-page">
-      <div className="page-heading">
-        <h2>Properties</h2>
-        <p>Browse indexed rental records across all datasets.</p>
-      </div>
-
-      <section className="properties-topbar">
-        <span className="muted">All indexed datasets</span>
-      </section>
-
       {datasetsLoaded && searchableDatasets.length === 0 && (
         <div className="empty-state">
           <h3>No indexed datasets</h3>

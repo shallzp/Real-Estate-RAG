@@ -15,7 +15,7 @@ from app.schemas.properties import (
     PropertyNumericRange,
     PropertyRecordResponse,
 )
-from app.services.datasets import get_dataset
+from app.services.datasets import get_dataset, get_registered_dataset_ids
 from app.vectorstore.chroma_client import (
     CollectionNotFoundError,
     VectorStoreError,
@@ -25,6 +25,16 @@ from app.vectorstore.chroma_client import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _registered_dataset_filter(
+    dataset_ids: list[str],
+    property_filter: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    dataset_filter = {"dataset_id": {"$in": dataset_ids}}
+    if property_filter is None:
+        return dataset_filter
+    return {"$and": [dataset_filter, property_filter]}
 
 
 class PropertyNotFoundError(LookupError):
@@ -88,7 +98,7 @@ def list_properties(
     max_crime_score_weight: int | float | None = None,
     address: str | list[str] | None = None,
 ) -> PropertyListResponse:
-    """Return one page from all indexed datasets using exact metadata filters."""
+    """Return one page from registered indexed datasets using exact filters."""
     filters = {
         key: value
         for key, value in {
@@ -108,7 +118,16 @@ def list_properties(
         }.items()
         if value is not None
     }
-    where = build_metadata_filter(filters=filters)
+    property_filter = build_metadata_filter(filters=filters)
+    dataset_ids = get_registered_dataset_ids()
+    if not dataset_ids:
+        return PropertyListResponse(
+            properties=[],
+            total=0,
+            page=page,
+            page_size=page_size,
+        )
+    where = _registered_dataset_filter(dataset_ids, property_filter)
     try:
         total = count_documents(where)
         if total == 0:
@@ -134,7 +153,7 @@ def list_properties(
 
 
 def get_property_filter_options() -> PropertyFilterOptionsResponse:
-    """Return distinct exact filters and slider bounds across indexed datasets."""
+    """Return filters and slider bounds across registered indexed datasets."""
     empty_options = PropertyFilterOptionsResponse(
         types=[],
         areas=[],
@@ -146,15 +165,19 @@ def get_property_filter_options() -> PropertyFilterOptionsResponse:
     prices: list[int | float] = []
     crime_scores: list[int | float] = []
     page_size = 1000
+    dataset_ids = get_registered_dataset_ids()
+    if not dataset_ids:
+        return empty_options
+    where = _registered_dataset_filter(dataset_ids)
 
     try:
-        record_count = count_documents()
+        record_count = count_documents(where)
         if record_count == 0:
             return empty_options
 
         for offset in range(0, record_count, page_size):
             records = get_document_metadata(
-                None,
+                where,
                 limit=min(page_size, record_count - offset),
                 offset=offset,
             )
