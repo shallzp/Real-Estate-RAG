@@ -1,12 +1,10 @@
 import { apiRequest } from './client';
 import { isChatResponse, requireContract } from './contracts';
-import type { ChatResponse, PropertyFilters } from './types';
+import type { ChatResponse } from './types';
 
 export type ChatQuery = {
   question: string;
-  dataset_id: string;
   top_k?: number;
-  filters?: PropertyFilters;
 };
 
 export function queryChat(query: ChatQuery): Promise<ChatResponse> {

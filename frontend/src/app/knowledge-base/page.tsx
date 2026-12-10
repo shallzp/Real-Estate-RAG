@@ -1,6 +1,5 @@
 import DatasetTable from '../../components/knowledge-base/DatasetTable.jsx';
 import FileUpload from '../../components/knowledge-base/FileUpload.jsx';
-import IngestionStatus from '../../components/knowledge-base/IngestionStatus.jsx';
 
 export default function KnowledgeBasePage() {
   return (
@@ -11,7 +10,6 @@ export default function KnowledgeBasePage() {
       </div>
       <div className="chat-window">
         <FileUpload />
-        <IngestionStatus />
         <DatasetTable />
       </div>
     </>

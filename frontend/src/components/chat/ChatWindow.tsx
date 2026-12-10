@@ -1,15 +1,10 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import DatasetSelector from '../datasets/DatasetSelector';
-import PropertyFilters from '../properties/PropertyFilters.jsx';
 import { getApiErrorMessage } from '../../services/api/client';
 import { queryChat } from '../../services/api/chat';
 import type { ChatQuery } from '../../services/api/chat';
-import type {
-  ChatResponse,
-  PropertyFilters as PropertyFilterValues,
-} from '../../services/api/types';
+import type { ChatResponse } from '../../services/api/types';
 import { useAppData } from '../../store/AppDataProvider';
 import ChatInput from './ChatInput.jsx';
 import MessageBubble from './MessageBubble';
@@ -54,15 +49,11 @@ export default function ChatWindow() {
     datasetsLoaded,
     datasetsLoading,
     datasetsError,
-    selectedDatasetId,
-    datasets,
     searchableDatasets,
   } = useAppData();
   const [isSending, setIsSending] = useState(false);
   const [requestError, setRequestError] = useState('');
   const [failedRequest, setFailedRequest] = useState<PendingQuestion | null>(null);
-  const [filters, setFilters] = useState<PropertyFilterValues>({});
-  const [filtersApplied, setFiltersApplied] = useState(false);
   const requestInFlight = useRef(false);
 
   const sources = useMemo(
@@ -78,8 +69,6 @@ export default function ChatWindow() {
     try {
       const response = await queryChat({
         question: request.question,
-        dataset_id: request.dataset_id,
-        filters: request.filters,
       });
       addAssistantMessage(request.conversationId, response);
       setFailedRequest(null);
@@ -95,29 +84,19 @@ export default function ChatWindow() {
   function handleSend(question: string) {
     if (isSending) return false;
     if (!question.trim()) return false;
-    if (!selectedDatasetId) {
-      setRequestError('Select a dataset before asking a property question.');
+    if (!datasetsLoaded || datasetsLoading) return false;
+    if (searchableDatasets.length === 0) {
+      setRequestError('Upload a CSV in Knowledge Base before asking a property question.');
       return false;
     }
     setRequestError('');
-    const conversationId = addUserMessage(question.trim(), selectedDatasetId);
+    const conversationId = addUserMessage(question.trim());
     void sendRequest({
       conversationId,
       question: question.trim(),
-      dataset_id: selectedDatasetId,
-      filters: Object.keys(filters).length ? filters : undefined,
     });
     return true;
   }
-
-  function applyChatFilters(nextFilters: PropertyFilterValues) {
-    setFilters(nextFilters);
-    setFiltersApplied(Object.keys(nextFilters).length > 0);
-  }
-
-  const selectedDataset = datasets.find(
-    (dataset) => dataset.dataset_id === selectedDatasetId,
-  );
 
   return (
     <section className="assistant-view" aria-label="Assistant chat">
@@ -126,9 +105,7 @@ export default function ChatWindow() {
           <p className="eyebrow">REAL ESTATE ASSISTANT</p>
           <h1>{activeConversation?.title ?? 'Start a conversation'}</h1>
         </div>
-        <div className="conversation-dataset">
-          <DatasetSelector label="Search dataset" disabled={isSending} />
-        </div>
+        <span className="conversation-scope">All datasets</span>
       </header>
 
       <div className="conversation-layout">
@@ -149,29 +126,17 @@ export default function ChatWindow() {
                 <div className="assistant-mark" aria-hidden="true">E</div>
                 <h2>How can I help with your properties?</h2>
                 <p>
-                  Ask a question grounded in the selected rental dataset.
+                  Ask a question across all indexed rental records.
                 </p>
                 <SuggestedPrompts onSelect={handleSend} />
               </div>
             )}
             {isSending && (
               <MessageBubble role="assistant">
-                Searching the selected dataset…
+                Searching all indexed datasets…
               </MessageBubble>
             )}
           </div>
-
-          <details className="chat-filter-details">
-            <summary>
-              Optional metadata filters
-              {filtersApplied ? ' · applied to the next question' : ''}
-            </summary>
-            <PropertyFilters
-              compact
-              disabled={isSending}
-              onApply={applyChatFilters}
-            />
-          </details>
 
           {datasetsLoaded && searchableDatasets.length === 0 && (
             <p className="api-error" role="status">
@@ -198,7 +163,12 @@ export default function ChatWindow() {
           )}
 
           <ChatInput
-            disabled={isSending || datasetsLoading || !selectedDatasetId}
+            disabled={
+              isSending ||
+              datasetsLoading ||
+              !datasetsLoaded ||
+              searchableDatasets.length === 0
+            }
             onSend={handleSend}
           />
         </div>
@@ -243,11 +213,7 @@ export default function ChatWindow() {
           ) : (
             <div className="citations-empty">
               <span aria-hidden="true">▤</span>
-              <p>
-                {selectedDataset
-                  ? 'Sources from the latest answer will appear here.'
-                  : 'Select a dataset to begin.'}
-              </p>
+              <p>Sources from the latest answer will appear here.</p>
             </div>
           )}
         </aside>

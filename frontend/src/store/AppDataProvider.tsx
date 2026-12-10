@@ -19,12 +19,9 @@ type AppDataContextValue = {
   datasetsLoading: boolean;
   datasetsLoaded: boolean;
   datasetsError: string | null;
-  selectedDatasetId: string | null;
-  selectDataset: (datasetId: string | null) => void;
   refreshDatasets: () => Promise<DatasetSummary[]>;
 };
 
-const STORAGE_KEY = 'real-estate-rag-selected-dataset';
 const AppDataContext = createContext<AppDataContextValue | null>(null);
 
 function hasIndexedRecords(dataset: DatasetSummary): boolean {
@@ -40,7 +37,6 @@ export default function AppDataProvider({
   const [datasetsLoading, setDatasetsLoading] = useState(false);
   const [datasetsLoaded, setDatasetsLoaded] = useState(false);
   const [datasetsError, setDatasetsError] = useState<string | null>(null);
-  const [selectedDatasetId, setSelectedDatasetId] = useState<string | null>(null);
 
   const refreshDatasets = useCallback(async () => {
     setDatasetsLoading(true);
@@ -49,24 +45,6 @@ export default function AppDataProvider({
       const result = await listAllDatasets();
       setDatasets(result);
       setDatasetsLoaded(true);
-      setSelectedDatasetId((current) => {
-        let saved: string | null = null;
-        try {
-          saved = window.localStorage.getItem(STORAGE_KEY);
-        } catch (error) {
-          console.error('Unable to read the selected dataset.', error);
-        }
-        const candidate = current ?? saved;
-        if (
-          candidate &&
-          result.some(
-            (item) => item.dataset_id === candidate && hasIndexedRecords(item),
-          )
-        ) {
-          return candidate;
-        }
-        return result.find(hasIndexedRecords)?.dataset_id ?? null;
-      });
       return result;
     } catch (error) {
       const message = getApiErrorMessage(error);
@@ -77,28 +55,11 @@ export default function AppDataProvider({
     }
   }, []);
 
-  const selectDataset = useCallback((datasetId: string | null) => {
-    setSelectedDatasetId(datasetId);
-  }, []);
-
   useEffect(() => {
     void refreshDatasets().catch((error: unknown) => {
       console.error('Unable to load datasets.', error);
     });
   }, [refreshDatasets]);
-
-  useEffect(() => {
-    if (!datasetsLoaded) return;
-    try {
-      if (selectedDatasetId) {
-        window.localStorage.setItem(STORAGE_KEY, selectedDatasetId);
-      } else {
-        window.localStorage.removeItem(STORAGE_KEY);
-      }
-    } catch (error) {
-      console.error('Unable to save the selected dataset.', error);
-    }
-  }, [datasetsLoaded, selectedDatasetId]);
 
   const value = useMemo(
     () => ({
@@ -107,8 +68,6 @@ export default function AppDataProvider({
       datasetsLoading,
       datasetsLoaded,
       datasetsError,
-      selectedDatasetId,
-      selectDataset,
       refreshDatasets,
     }),
     [
@@ -116,8 +75,6 @@ export default function AppDataProvider({
       datasetsLoading,
       datasetsLoaded,
       datasetsError,
-      selectedDatasetId,
-      selectDataset,
       refreshDatasets,
     ],
   );

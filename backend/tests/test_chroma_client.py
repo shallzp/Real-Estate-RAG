@@ -59,7 +59,16 @@ def test_collection_crud_upsert_and_dataset_deletion(
     assert store.get_collection_stats()["document_count"] == 2
     assert store.get_collection_stats("dataset-test")["document_count"] == 2
     assert store.has_documents({"dataset_id": "dataset-test"}) is True
+    assert store.has_documents() is True
     assert store.has_documents({"dataset_id": "another-dataset"}) is False
+    assert store.count_documents() == 2
+    assert len(store.get_documents(None, limit=10)) == 2
+    metadata = store.get_document_metadata(
+        {"dataset_id": "dataset-test"},
+        limit=10,
+    )
+    assert {item["address"] for item in metadata} == {"Guildford", "Bromley"}
+    assert len(store.get_document_metadata(None, limit=10)) == 2
 
     first = property_documents[0]
     stored = store.get_document(first.id, "dataset-test")

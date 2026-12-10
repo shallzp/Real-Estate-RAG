@@ -29,10 +29,6 @@ export default function Header() {
           </Link>
         ))}
       </nav>
-      <div className="user-profile">
-        <span>Workspace</span>
-        <span className="user-avatar" aria-hidden="true">E</span>
-      </div>
     </header>
   );
 }

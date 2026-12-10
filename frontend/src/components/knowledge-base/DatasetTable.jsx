@@ -21,8 +21,6 @@ export default function DatasetTable() {
     datasetsLoaded,
     datasetsError,
     refreshDatasets,
-    selectedDatasetId,
-    selectDataset,
   } = useAppData();
   const [details, setDetails] = useState({});
   const [openDatasetId, setOpenDatasetId] = useState(null);
@@ -168,22 +166,6 @@ export default function DatasetTable() {
                           : openDatasetId === dataset.dataset_id
                             ? 'Hide details'
                             : 'Details'}
-                      </button>
-                      <button
-                        className="text-button"
-                        disabled={
-                          dataset.ingestion_status === 'rejected' ||
-                          dataset.vector_records === 0
-                        }
-                        onClick={() => selectDataset(dataset.dataset_id)}
-                        type="button"
-                      >
-                        {selectedDatasetId === dataset.dataset_id
-                          ? 'Selected'
-                          : dataset.ingestion_status === 'rejected' ||
-                              dataset.vector_records === 0
-                            ? 'No indexed records'
-                            : 'Select'}
                       </button>
                       <button
                         className="text-button danger-text"

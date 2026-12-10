@@ -7,6 +7,7 @@ import type {
   DatasetListResponse,
   DatasetSummary,
   IngestionResponse,
+  PropertyFilterOptions,
   PropertyListResponse,
   PropertyRecord,
   ValidationIssue,
@@ -156,6 +157,25 @@ export function isPropertyListResponse(
     Number.isInteger(value.page) &&
     Number.isInteger(value.page_size) &&
     Number(value.page_size) > 0
+  );
+}
+
+export function isPropertyFilterOptions(
+  value: unknown,
+): value is PropertyFilterOptions {
+  const isNumericRange = (range: unknown) =>
+    isRecord(range) &&
+    isNullableNumber(range.minimum) &&
+    isNullableNumber(range.maximum);
+
+  return (
+    isRecord(value) &&
+    Array.isArray(value.types) &&
+    value.types.every(isString) &&
+    Array.isArray(value.areas) &&
+    value.areas.every(isString) &&
+    isNumericRange(value.price) &&
+    isNumericRange(value.crime_score)
   );
 }
 

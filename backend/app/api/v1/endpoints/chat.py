@@ -13,7 +13,7 @@ router = APIRouter(prefix="/chat", tags=["chat"])
     "/query",
     response_model=ChatQueryResponse,
     responses={
-        404: {"description": "Dataset not found"},
+        404: {"description": "No indexed property records are available"},
         422: {"description": "Invalid question or metadata filters"},
         429: {"description": "LLM provider rate limit"},
         502: {"description": "LLM provider failure"},
@@ -26,7 +26,6 @@ async def create_chat_answer(request: ChatQueryRequest) -> ChatQueryResponse:
     result = await run_in_threadpool(
         query_chat,
         question=request.question,
-        dataset_id=request.dataset_id,
         top_k=request.top_k,
         filters=request.filters,
     )

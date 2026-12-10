@@ -1,7 +1,6 @@
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
-from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -49,6 +48,7 @@ def test_health_endpoint_returns_json_status(api_client: TestClient) -> None:
         "/api/v1/datasets/{dataset_id}",
         "/api/v1/chat/query",
         "/api/v1/properties",
+        "/api/v1/properties/filter-options",
         "/api/v1/properties/{property_id}",
     }.issubset(paths)
 
@@ -81,7 +81,6 @@ def test_dataset_property_endpoints_and_pagination(
     properties = api_client.get(
         "/api/v1/properties",
         params={
-            "dataset_id": dataset_id,
             "type": "apartment",
             "laua": "e07000209",
             "min_bedrooms": 2,
@@ -100,7 +99,7 @@ def test_dataset_property_endpoints_and_pagination(
 
     second_page = api_client.get(
         "/api/v1/properties",
-        params={"dataset_id": dataset_id, "page": 2, "page_size": 1},
+        params={"page": 2, "page_size": 1},
     )
     assert second_page.status_code == 200
     assert second_page.json()["total"] == 2
@@ -145,6 +144,63 @@ def test_dataset_property_endpoints_and_pagination(
     assert missing_dataset.status_code == 404
 
 
+def test_property_filter_options_and_multi_value_filters(
+    api_client: TestClient,
+) -> None:
+    first_dataset = upload_csv(
+        api_client,
+        b"type,bedrooms,bathrooms,price,crime_score_weight,address\n"
+        b"Apartment,2,1,1000,1,Guildford\n"
+        b"Terraced,3,2,2500,5,Bromley\n"
+        b"Detached,4,3,3000,9,Leeds\n",
+    )
+    second_dataset = upload_csv(
+        api_client,
+        b"type,bedrooms,bathrooms,price,crime_score_weight,address\n"
+        b"Flat,1,1,500,0,Glasgow\n",
+    )
+
+    options = api_client.get(
+        "/api/v1/properties/filter-options",
+    )
+    assert options.status_code == 200
+    assert options.json() == {
+        "types": ["Apartment", "Detached", "Flat", "Terraced"],
+        "areas": ["Bromley", "Glasgow", "Guildford", "Leeds"],
+        "price": {"minimum": 500.0, "maximum": 3000.0},
+        "crime_score": {"minimum": 0.0, "maximum": 9.0},
+    }
+
+    all_properties = api_client.get(
+        "/api/v1/properties",
+        params={"page_size": 100},
+    )
+    assert all_properties.status_code == 200
+    assert all_properties.json()["total"] == 4
+    assert {
+        record["dataset_id"]
+        for record in all_properties.json()["properties"]
+    } == {first_dataset["dataset_id"], second_dataset["dataset_id"]}
+
+    properties = api_client.get(
+        "/api/v1/properties",
+        params=[
+            ("type", "Apartment"),
+            ("type", "Terraced"),
+            ("address", "Guildford"),
+            ("address", "Bromley"),
+            ("min_bedrooms", "2"),
+            ("min_bathrooms", "1"),
+        ],
+    )
+    assert properties.status_code == 200
+    assert properties.json()["total"] == 2
+    assert {
+        property_record["address"]
+        for property_record in properties.json()["properties"]
+    } == {"Guildford", "Bromley"}
+
+
 def test_property_id_ambiguity_requires_dataset_id(api_client: TestClient) -> None:
     first = upload_csv(
         api_client,
@@ -174,7 +230,6 @@ def test_chat_endpoint_returns_formatted_rag_response(
     api_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    dataset_id = str(UUID("4c5265d7-1c0c-4911-9ed1-97b9de294375"))
     expected = {
         "answer": "Apartment details [P101].",
         "sources": [],
@@ -192,7 +247,6 @@ def test_chat_endpoint_returns_formatted_rag_response(
         "/api/v1/chat/query",
         json={
             "question": "Tell me about this apartment",
-            "dataset_id": dataset_id,
             "top_k": 3,
             "filters": {"type": "Apartment"},
         },
@@ -200,7 +254,7 @@ def test_chat_endpoint_returns_formatted_rag_response(
 
     assert response.status_code == 200
     assert response.json() == expected
-    assert calls["dataset_id"] == UUID(dataset_id)
+    assert "dataset_id" not in calls
     assert calls["top_k"] == 3
 
 
@@ -216,7 +270,6 @@ def test_chat_endpoint_maps_llm_rate_limit_to_429(
         "/api/v1/chat/query",
         json={
             "question": "Find a rental listing",
-            "dataset_id": "4c5265d7-1c0c-4911-9ed1-97b9de294375",
         },
     )
 
@@ -231,7 +284,6 @@ def test_invalid_chat_request_returns_consistent_validation_error(
         "/api/v1/chat/query",
         json={
             "question": "  ",
-            "dataset_id": "not-a-uuid",
         },
     )
 
@@ -239,14 +291,13 @@ def test_invalid_chat_request_returns_consistent_validation_error(
     assert response.json()["detail"]["code"] == "validation_error"
 
 
-def test_chat_query_for_missing_dataset_returns_404(
+def test_chat_query_without_indexed_records_returns_404(
     api_client: TestClient,
 ) -> None:
     response = api_client.post(
         "/api/v1/chat/query",
         json={
             "question": "Find a rental listing",
-            "dataset_id": "4c5265d7-1c0c-4911-9ed1-97b9de294375",
         },
     )
 
@@ -254,23 +305,25 @@ def test_chat_query_for_missing_dataset_returns_404(
     assert response.json()["detail"]["code"] == "not_found"
 
 
-def test_property_search_for_missing_dataset_returns_404(
+def test_property_search_without_datasets_returns_empty_results(
     api_client: TestClient,
 ) -> None:
-    response = api_client.get(
-        "/api/v1/properties",
-        params={"dataset_id": "4c5265d7-1c0c-4911-9ed1-97b9de294375"},
-    )
+    response = api_client.get("/api/v1/properties")
+    options = api_client.get("/api/v1/properties/filter-options")
 
-    assert response.status_code == 404
-    assert response.json()["detail"]["code"] == "not_found"
+    assert response.status_code == 200
+    assert response.json()["total"] == 0
+    assert response.json()["properties"] == []
+    assert options.status_code == 200
+    assert options.json()["types"] == []
+    assert options.json()["areas"] == []
 
 
 def test_storage_errors_do_not_expose_internal_paths(
     api_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    ingestion = upload_csv(
+    upload_csv(
         api_client,
         b"type,price,address\nApartment,2500,Guildford\n",
     )
@@ -282,10 +335,7 @@ def test_storage_errors_do_not_expose_internal_paths(
         )
 
     monkeypatch.setattr(properties_endpoint, "list_properties", fail_listing)
-    response = api_client.get(
-        "/api/v1/properties",
-        params={"dataset_id": ingestion["dataset_id"]},
-    )
+    response = api_client.get("/api/v1/properties")
 
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "backend_unavailable"

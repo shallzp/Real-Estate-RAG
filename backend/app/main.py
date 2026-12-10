@@ -26,8 +26,7 @@ from app.llm.client import (
     LLMTimeoutError,
 )
 from app.retrieval.filters import FilterValidationError
-from app.retrieval.retriever import DatasetNotFoundError as RetrievalDatasetNotFoundError
-from app.retrieval.retriever import RetrievalInputError
+from app.retrieval.retriever import NoIndexedPropertiesError, RetrievalInputError
 from app.services.datasets import (
     DatasetNotFoundError,
     DatasetStorageError,
@@ -108,7 +107,7 @@ async def http_exception(
 
 
 @app.exception_handler(DatasetNotFoundError)
-@app.exception_handler(RetrievalDatasetNotFoundError)
+@app.exception_handler(NoIndexedPropertiesError)
 @app.exception_handler(PropertyNotFoundError)
 async def not_found_error(_: Request, error: Exception) -> JSONResponse:
     return _error_response(404, "not_found", str(error))

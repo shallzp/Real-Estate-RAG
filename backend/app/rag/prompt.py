@@ -18,7 +18,7 @@ such. Avoid unsupported claims.
 Prices are rental listing amounts; do not assume a currency or billing period
 unless the supplied context explicitly states it. Missing flood-risk and crime
 data are unknown, not low-risk or safe. Do not make safety claims from incomplete
-risk data. The supplied dataset is not necessarily a complete set of listings
+risk data. The indexed records are not necessarily a complete set of listings
 for any location.
 Every factual statement must include at least one numeric source marker.
 

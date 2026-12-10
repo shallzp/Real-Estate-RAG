@@ -73,9 +73,10 @@ def test_normal_query_returns_answer_and_validated_sources(
     monkeypatch.setattr(chain, "retrieve_properties", retrieve)
     monkeypatch.setattr(chain, "llm_client", llm)
 
-    result = answer_question(question, "dataset-1")
+    result = answer_question(question)
 
     assert calls["query"] == question
+    assert "dataset_id" not in calls
     assert result["answer"] == (
         "The apartment has two bedrooms and a rental price of 2500 "
         "[P-101]."
@@ -100,7 +101,7 @@ def test_no_matching_records_skip_the_llm(
     monkeypatch.setattr(chain, "retrieve_properties", lambda **kwargs: [])
     monkeypatch.setattr(chain, "llm_client", UnexpectedLLMClient())
 
-    result = answer_question("Find a property", "empty-dataset")
+    result = answer_question("Find a property")
 
     assert result == {
         "answer": INSUFFICIENT_INFORMATION_ANSWER,
@@ -185,7 +186,7 @@ def test_fabricated_property_id_is_rejected(
         lambda **kwargs: retrieved_properties,
     )
 
-    result = answer_question("Is P-999 available?", "dataset-1")
+    result = answer_question("Is P-999 available?")
 
     assert result["status"] == "invalid_citations"
     assert result["answer"] == INVALID_CITATIONS_ANSWER

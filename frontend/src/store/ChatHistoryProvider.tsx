@@ -24,12 +24,13 @@ type Conversation = {
   id: string;
   title: string;
   updatedAt: string;
-  datasetId?: string | null;
   messages: ChatMessage[];
 };
 
+type StoredConversation = Conversation & { datasetId?: string | null };
+
 type StoredHistory = {
-  conversations: Conversation[];
+  conversations: StoredConversation[];
   activeConversationId: string | null;
 };
 
@@ -37,16 +38,17 @@ type ChatHistoryContextValue = {
   conversations: Conversation[];
   activeConversation: Conversation | null;
   activeConversationId: string | null;
-  addUserMessage: (content: string, datasetId: string) => string;
+  addUserMessage: (content: string) => string;
   addAssistantMessage: (conversationId: string, response: ChatResponse) => void;
   selectConversation: (id: string) => void;
+  deleteConversation: (id: string) => void;
   startNewChat: () => void;
 };
 
 const STORAGE_KEY = 'real-estate-rag-chat-history';
 const ChatHistoryContext = createContext<ChatHistoryContextValue | null>(null);
 
-function isConversationList(value: unknown): value is Conversation[] {
+function isConversationList(value: unknown): value is StoredConversation[] {
   return Array.isArray(value) && value.every((conversation) =>
     conversation &&
     typeof conversation.id === 'string' &&
@@ -106,7 +108,11 @@ export default function ChatHistoryProvider({
       if (stored) {
         const parsed: unknown = JSON.parse(stored);
         if (isStoredHistory(parsed)) {
-          setConversations(parsed.conversations);
+          setConversations(
+            parsed.conversations.map(
+              ({ datasetId: _legacyDatasetId, ...conversation }) => conversation,
+            ),
+          );
           if (parsed.conversations.some(({ id }) => id === parsed.activeConversationId)) {
             setActiveConversationId(parsed.activeConversationId);
           }
@@ -142,8 +148,15 @@ export default function ChatHistoryProvider({
     setActiveConversationId(id);
   }, []);
 
+  const deleteConversation = useCallback((id: string) => {
+    setConversations((current) =>
+      current.filter((conversation) => conversation.id !== id),
+    );
+    setActiveConversationId((current) => current === id ? null : current);
+  }, []);
+
   const addUserMessage = useCallback(
-    (content: string, datasetId: string) => {
+    (content: string) => {
       const message: ChatMessage = {
         id: crypto.randomUUID(),
         role: 'user',
@@ -160,7 +173,6 @@ export default function ChatHistoryProvider({
               ? {
                   ...conversation,
                   updatedAt: new Date().toISOString(),
-                  datasetId,
                   messages: [...conversation.messages, message],
                 }
               : conversation,
@@ -174,7 +186,6 @@ export default function ChatHistoryProvider({
         id,
         title: content.length > 56 ? `${content.slice(0, 53)}...` : content,
         updatedAt: new Date().toISOString(),
-        datasetId,
         messages: [message],
       };
       setConversations((current) => [conversation, ...current]);
@@ -219,6 +230,7 @@ export default function ChatHistoryProvider({
       addUserMessage,
       addAssistantMessage,
       selectConversation,
+      deleteConversation,
       startNewChat,
     }),
     [
@@ -228,6 +240,7 @@ export default function ChatHistoryProvider({
       addUserMessage,
       addAssistantMessage,
       selectConversation,
+      deleteConversation,
       startNewChat,
     ],
   );

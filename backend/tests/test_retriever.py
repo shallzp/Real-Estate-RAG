@@ -6,7 +6,7 @@ from app.embeddings.model import generate_embeddings
 from app.retrieval import retriever
 from app.retrieval.filters import FilterValidationError
 from app.retrieval.retriever import (
-    DatasetNotFoundError,
+    NoIndexedPropertiesError,
     RetrievalInputError,
     retrieve_properties,
 )
@@ -222,6 +222,30 @@ def test_dataset_isolation_and_top_k_larger_than_dataset(
     assert [record["property_id"] for record in other_dataset] == ["LIST-201"]
 
 
+def test_unscoped_retrieval_includes_records_from_all_datasets(
+    indexed_store: PersistentChromaStore,
+) -> None:
+    results = retrieve_properties(
+        "property with bedrooms",
+        top_k=20,
+    )
+    filtered_results = retrieve_properties(
+        "apartment",
+        top_k=20,
+        filters={"type": ["Apartment", "Flat"]},
+    )
+
+    assert len(results) == 4
+    assert {record["dataset_id"] for record in results} == {"dataset-a", "dataset-b"}
+    assert {
+        (record["dataset_id"], record["property_id"])
+        for record in filtered_results
+    } == {
+        ("dataset-a", "LIST-101"),
+        ("dataset-b", "LIST-201"),
+    }
+
+
 def test_no_filter_matches_returns_empty_list(
     indexed_store: PersistentChromaStore,
 ) -> None:
@@ -235,7 +259,7 @@ def test_no_filter_matches_returns_empty_list(
 def test_missing_dataset_and_invalid_inputs_are_explicit(
     indexed_store: PersistentChromaStore,
 ) -> None:
-    with pytest.raises(DatasetNotFoundError):
+    with pytest.raises(NoIndexedPropertiesError):
         retrieve_properties("apartment", "unknown-dataset")
     with pytest.raises(RetrievalInputError):
         retrieve_properties("  ", "dataset-a")

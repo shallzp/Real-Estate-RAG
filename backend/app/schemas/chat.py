@@ -1,14 +1,12 @@
 """Request and response models for RAG chat queries."""
 
 from typing import Any, Literal
-from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
 
 class ChatQueryRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
-    dataset_id: UUID
     top_k: int | None = Field(default=None, ge=1)
     filters: dict[str, Any] | None = None
 

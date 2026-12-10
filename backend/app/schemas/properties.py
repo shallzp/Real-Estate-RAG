@@ -28,3 +28,15 @@ class PropertyListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class PropertyNumericRange(BaseModel):
+    minimum: float | None = None
+    maximum: float | None = None
+
+
+class PropertyFilterOptionsResponse(BaseModel):
+    types: list[str]
+    areas: list[str]
+    price: PropertyNumericRange
+    crime_score: PropertyNumericRange

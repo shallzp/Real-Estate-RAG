@@ -119,15 +119,13 @@ def generate_answer(
 
 def answer_question(
     question: str,
-    dataset_id: str,
     top_k: int = settings.retrieval_default_top_k,
     filters: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Retrieve records and generate an answer with separate source records."""
+    """Retrieve records across datasets and generate a cited answer."""
     _validate_question(question)
     retrieved_documents = retrieve_properties(
         query=question,
-        dataset_id=dataset_id,
         top_k=top_k,
         filters=filters,
     )

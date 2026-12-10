@@ -1,4 +1,4 @@
-"""Dataset-scoped semantic retrieval of property records."""
+"""Semantic retrieval of property records across indexed datasets."""
 
 from __future__ import annotations
 
@@ -23,17 +23,17 @@ class RetrievalInputError(ValueError):
     """Raised when a query or top-k value is invalid."""
 
 
-class DatasetNotFoundError(LookupError):
-    """Raised when the requested dataset has no indexed property records."""
+class NoIndexedPropertiesError(LookupError):
+    """Raised when no indexed property records are available."""
 
 
 def retrieve_properties(
     query: str,
-    dataset_id: str,
+    dataset_id: str | None = None,
     top_k: int = settings.retrieval_default_top_k,
     filters: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """Return semantically similar properties matching exact metadata filters.
+    """Return similar properties, optionally scoped to a dataset.
 
     ChromaDB cosine distances are returned as ``distance``; lower values mean
     closer vectors, but distance does not guarantee factual relevance.
@@ -45,9 +45,10 @@ def retrieve_properties(
     except (TypeError, ValueError) as error:
         raise RetrievalInputError("Query cannot be empty.") from error
 
-    if not isinstance(dataset_id, str) or not dataset_id.strip():
-        raise RetrievalInputError("dataset_id must be a non-empty string.")
-    dataset_id = dataset_id.strip()
+    if dataset_id is not None:
+        if not isinstance(dataset_id, str) or not dataset_id.strip():
+            raise RetrievalInputError("dataset_id must be a non-empty string.")
+        dataset_id = dataset_id.strip()
     if isinstance(top_k, bool) or not isinstance(top_k, int):
         raise RetrievalInputError("top_k must be an integer.")
     if top_k <= 0:
@@ -63,26 +64,30 @@ def retrieve_properties(
     except FilterValidationError:
         raise
 
+    scope = f"dataset '{dataset_id}'" if dataset_id is not None else "any dataset"
     try:
-        dataset_exists = has_documents({"dataset_id": dataset_id})
+        scope_filter = (
+            {"dataset_id": {"$eq": dataset_id}}
+            if dataset_id is not None
+            else None
+        )
+        records_exist = has_documents(scope_filter)
     except CollectionNotFoundError as error:
-        raise DatasetNotFoundError(
-            f"Dataset '{dataset_id}' has no indexed property records."
+        raise NoIndexedPropertiesError(
+            "No indexed property records are available."
         ) from error
     except VectorStoreError:
-        logger.exception("Unable to check indexed records for dataset '%s'.", dataset_id)
+        logger.exception("Unable to check indexed records in %s.", scope)
         raise
 
-    if not dataset_exists:
-        raise DatasetNotFoundError(
-            f"Dataset '{dataset_id}' has no indexed property records."
-        )
+    if not records_exist:
+        raise NoIndexedPropertiesError("No indexed property records are available.")
 
     query_embedding = generate_embedding(normalized_query)
     try:
         matches = query_documents(query_embedding, where, top_k)
     except VectorStoreError:
-        logger.exception("Property retrieval failed for dataset '%s'.", dataset_id)
+        logger.exception("Property retrieval failed in %s.", scope)
         raise
 
     ids = matches["ids"][0]
@@ -100,7 +105,12 @@ def retrieve_properties(
     ):
         property_id = metadata.get("property_id")
         result_dataset_id = metadata.get("dataset_id")
-        if not isinstance(property_id, str) or result_dataset_id != dataset_id:
+        if (
+            not isinstance(property_id, str)
+            or not isinstance(result_dataset_id, str)
+            or not result_dataset_id.strip()
+            or (dataset_id is not None and result_dataset_id != dataset_id)
+        ):
             raise VectorStoreError(
                 f"Stored record '{document_id}' has invalid source metadata."
             )

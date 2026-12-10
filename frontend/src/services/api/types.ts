@@ -49,7 +49,7 @@ export type DatasetDeleteResponse = {
 };
 
 export type PropertyFilters = {
-  type?: string;
+  type?: string[];
   min_bedrooms?: number;
   max_bedrooms?: number;
   min_bathrooms?: number;
@@ -61,7 +61,19 @@ export type PropertyFilters = {
   laua?: string;
   min_crime_score_weight?: number;
   max_crime_score_weight?: number;
-  address?: string;
+  address?: string[];
+};
+
+export type PropertyNumericRange = {
+  minimum: number | null;
+  maximum: number | null;
+};
+
+export type PropertyFilterOptions = {
+  types: string[];
+  areas: string[];
+  price: PropertyNumericRange;
+  crime_score: PropertyNumericRange;
 };
 
 export type PropertyRecord = {

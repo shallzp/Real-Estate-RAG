@@ -115,6 +115,14 @@ class PersistentChromaStore:
             ) from error
 
     @staticmethod
+    def _where_arguments(where: Mapping[str, Any] | None) -> dict[str, Any]:
+        if where is None:
+            return {}
+        if not isinstance(where, Mapping) or not where:
+            raise ValueError("A non-empty metadata filter is required.")
+        return {"where": dict(where)}
+
+    @staticmethod
     def _validate_documents(
         documents: Sequence[VectorDocument],
     ) -> list[VectorDocument]:
@@ -344,15 +352,15 @@ class PersistentChromaStore:
                 "Unable to get ChromaDB collection statistics."
             ) from error
 
-    def has_documents(self, where: Mapping[str, Any]) -> bool:
-        """Check for a matching record without materializing the full result set."""
-        if not isinstance(where, Mapping) or not where:
-            raise ValueError("A metadata filter is required.")
+    def has_documents(self, where: Mapping[str, Any] | None = None) -> bool:
+        """Check whether the collection or a metadata-filtered subset has records."""
         collection = self._get_collection()
         try:
+            if where is None:
+                return collection.count() > 0
             return bool(
                 collection.get(
-                    where=dict(where),
+                    **self._where_arguments(where),
                     limit=1,
                     include=["metadatas"],
                 )["ids"]
@@ -366,18 +374,17 @@ class PersistentChromaStore:
     def query_documents(
         self,
         query_embedding: Sequence[float],
-        where: Mapping[str, Any],
+        where: Mapping[str, Any] | None,
         n_results: int,
     ) -> dict[str, Any]:
-        """Run vector similarity search with a required metadata filter."""
+        """Run vector similarity search across the collection or a filtered subset."""
         if isinstance(query_embedding, (str, bytes)) or not query_embedding:
             raise ValueError("Query embedding cannot be empty.")
         if isinstance(n_results, bool) or not isinstance(n_results, int):
             raise TypeError("The number of results must be an integer.")
         if n_results <= 0:
             raise ValueError("The number of results must be greater than zero.")
-        if not isinstance(where, Mapping) or not where:
-            raise ValueError("A metadata filter is required for vector search.")
+        where_arguments = self._where_arguments(where)
 
         vector: list[float] = []
         for value in query_embedding:
@@ -392,7 +399,7 @@ class PersistentChromaStore:
         try:
             return collection.query(
                 query_embeddings=[vector],
-                where=dict(where),
+                **where_arguments,
                 n_results=n_results,
                 include=["documents", "metadatas", "distances"],
             )
@@ -402,13 +409,12 @@ class PersistentChromaStore:
 
     def get_documents(
         self,
-        where: Mapping[str, Any],
+        where: Mapping[str, Any] | None,
         limit: int,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
-        """Return a paginated set of records matching exact metadata filters."""
-        if not isinstance(where, Mapping) or not where:
-            raise ValueError("A metadata filter is required.")
+        """Return a paginated set of records from the collection or a filter."""
+        where_arguments = self._where_arguments(where)
         if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
             raise ValueError("Limit must be a positive integer.")
         if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
@@ -417,7 +423,7 @@ class PersistentChromaStore:
         collection = self._get_collection()
         try:
             result = collection.get(
-                where=dict(where),
+                **where_arguments,
                 limit=limit,
                 offset=offset,
                 include=["documents", "metadatas"],
@@ -439,15 +445,45 @@ class PersistentChromaStore:
             )
         ]
 
-    def count_documents(self, where: Mapping[str, Any]) -> int:
-        """Count records matching exact metadata filters."""
-        if not isinstance(where, Mapping) or not where:
-            raise ValueError("A metadata filter is required.")
+    def get_document_metadata(
+        self,
+        where: Mapping[str, Any] | None,
+        limit: int,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        """Return metadata without document text, optionally filtered."""
+        where_arguments = self._where_arguments(where)
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+            raise ValueError("Limit must be a positive integer.")
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise ValueError("Offset must be a non-negative integer.")
+
         collection = self._get_collection()
         try:
+            metadata = collection.get(
+                **where_arguments,
+                limit=limit,
+                offset=offset,
+                include=["metadatas"],
+            )["metadatas"]
+        except Exception as error:
+            logger.exception("Unable to list ChromaDB property metadata.")
+            raise VectorStoreError("Unable to list property metadata.") from error
+        if not isinstance(metadata, list) or not all(
+            isinstance(item, dict) for item in metadata
+        ):
+            raise VectorStoreError("Property metadata response is invalid.")
+        return metadata
+
+    def count_documents(self, where: Mapping[str, Any] | None = None) -> int:
+        """Count the collection or records matching metadata filters."""
+        collection = self._get_collection()
+        try:
+            if where is None:
+                return collection.count()
             return len(
                 collection.get(
-                    where=dict(where),
+                    **self._where_arguments(where),
                     include=["metadatas"],
                 )["ids"]
             )
@@ -502,15 +538,15 @@ def get_collection_stats(dataset_id: str | None = None) -> dict[str, Any]:
 
 def query_documents(
     query_embedding: Sequence[float],
-    where: Mapping[str, Any],
+    where: Mapping[str, Any] | None,
     n_results: int,
 ) -> dict[str, Any]:
-    """Run a dataset-scoped similarity query in the configured collection."""
+    """Run similarity search in the configured collection."""
     return _default_store.query_documents(query_embedding, where, n_results)
 
 
 def get_documents(
-    where: Mapping[str, Any],
+    where: Mapping[str, Any] | None,
     limit: int,
     offset: int = 0,
 ) -> list[dict[str, Any]]:
@@ -518,11 +554,20 @@ def get_documents(
     return _default_store.get_documents(where, limit, offset)
 
 
-def count_documents(where: Mapping[str, Any]) -> int:
+def get_document_metadata(
+    where: Mapping[str, Any] | None,
+    limit: int,
+    offset: int = 0,
+) -> list[dict[str, Any]]:
+    """Get paginated property metadata from the configured collection."""
+    return _default_store.get_document_metadata(where, limit, offset)
+
+
+def count_documents(where: Mapping[str, Any] | None = None) -> int:
     """Count matching property documents in the configured collection."""
     return _default_store.count_documents(where)
 
 
-def has_documents(where: Mapping[str, Any]) -> bool:
-    """Check for matching property documents without retrieving all matches."""
+def has_documents(where: Mapping[str, Any] | None = None) -> bool:
+    """Check for documents in the collection or a metadata-filtered subset."""
     return _default_store.has_documents(where)

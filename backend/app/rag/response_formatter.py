@@ -9,8 +9,8 @@ from numbers import Real
 from typing import Any
 
 INSUFFICIENT_INFORMATION_ANSWER = (
-    "I couldn't find matching properties in the supplied dataset to answer this "
-    "question. Please try a different query or dataset."
+    "I couldn't find matching indexed properties to answer this question. "
+    "Please try a different query."
 )
 INSUFFICIENT_CONTEXT_ANSWER = (
     "I found matching records, but couldn't verify a fully cited answer from "

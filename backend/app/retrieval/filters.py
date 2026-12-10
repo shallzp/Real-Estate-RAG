@@ -62,11 +62,13 @@ def _validate_numeric_filter(name: str, value: Any) -> int | float:
 
 
 def build_metadata_filter(
-    dataset_id: str,
+    dataset_id: str | None = None,
     filters: Mapping[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Build exact/range clauses and always constrain them to one dataset."""
-    if not isinstance(dataset_id, str) or not dataset_id.strip():
+) -> dict[str, Any] | None:
+    """Build optional dataset and property metadata clauses."""
+    if dataset_id is not None and (
+        not isinstance(dataset_id, str) or not dataset_id.strip()
+    ):
         raise FilterValidationError("dataset_id must be a non-empty string.")
     if filters is None:
         filters = {}
@@ -78,11 +80,36 @@ def build_metadata_filter(
         invalid_names = ", ".join(sorted(str(name) for name in unknown_filters))
         raise FilterValidationError(f"Unsupported filter(s): {invalid_names}.")
 
-    clauses: list[dict[str, Any]] = [
-        {"dataset_id": {"$eq": dataset_id.strip()}}
-    ]
+    clauses: list[dict[str, Any]] = []
+    if dataset_id is not None:
+        clauses.append({"dataset_id": {"$eq": dataset_id.strip()}})
     for name in sorted(_TEXT_FILTERS.intersection(filters)):
         value = filters[name]
+        if isinstance(value, list) and name in {"type", "address"}:
+            normalized_values = []
+            for item in value:
+                if not isinstance(item, str) or not item.strip():
+                    raise FilterValidationError(
+                        f"Filter '{name}' must contain non-empty strings."
+                    )
+                normalized = " ".join(item.split())
+                normalized_values.append(
+                    normalized.title() if name in {"type", "address"} else normalized
+                )
+            unique_values = list(dict.fromkeys(normalized_values))
+            if not unique_values:
+                raise FilterValidationError(
+                    f"Filter '{name}' must contain at least one value."
+                )
+            value_clauses = [
+                {name: {"$eq": item}} for item in unique_values
+            ]
+            clauses.append(
+                value_clauses[0]
+                if len(value_clauses) == 1
+                else {"$or": value_clauses}
+            )
+            continue
         if not isinstance(value, str) or not value.strip():
             raise FilterValidationError(f"Filter '{name}' must be a non-empty string.")
         normalized = " ".join(value.split())
@@ -112,6 +139,8 @@ def build_metadata_filter(
                     f"Filter '{lower}' cannot be greater than '{upper}'."
                 )
 
+    if not clauses:
+        return None
     if len(clauses) == 1:
         return clauses[0]
     return {"$and": clauses}
